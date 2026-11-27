@@ -7,6 +7,7 @@
 
 #include "static/oscillator.hpp"
 #include "static/fixed_output.hpp"
+#include "static/adsr_envelope.hpp"
 
 namespace graph_infrastructure {
 
@@ -17,7 +18,7 @@ std::unordered_map<module_basics::ModuleIdType, std::function<module_basics::Mod
     { modules::hw::FastAnalogOutput::scId, modules::hw::FastAnalogOutput::factory },
     { modules::hw::FastAnalogInput::scId, modules::hw::FastAnalogInput::factory },
     { modules::hw::FastDigitalOutput::scId, modules::hw::FastDigitalOutput::factory },
-    { modules::hw::FastDigitalInput::scId, modules::hw::FastDigitalInput::factory }
+    { modules::hw::FastDigitalInput::scId, modules::hw::FastDigitalInput::factory },
 };
 
 ///
@@ -26,6 +27,7 @@ std::unordered_map<module_basics::ModuleIdType, std::function<module_basics::Mod
 std::unordered_map<module_basics::ModuleIdType, std::function<module_basics::ModuleInterface*()>> ModuleLoader::sStaticModules = {
     { modules::stat::Oscillator::scId, modules::stat::Oscillator::factory },
     { modules::stat::FixedOutput::scId, modules::stat::FixedOutput::factory },
+    { modules::stat::AdsrEnvelope::scId, modules::stat::AdsrEnvelope::factory },
 };
 
 ///

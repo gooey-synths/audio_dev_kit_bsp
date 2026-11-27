@@ -183,6 +183,7 @@ TEST(OscillatorTests, SadPathTests) {
             throw;
         }, const char*);
 }
+<<<<<<< HEAD
 
 TEST(FixedOutputTests, HappyPathTests) {
     // Test that the output is what we configure it to be
@@ -210,5 +211,18 @@ TEST(FixedOutputTests, SadPathTests) {
             EXPECT_EQ(c, "Key not found");
             throw;
         }, const char*);
+}
+
+TEST(AdsrTests, HappyPathTests) {
+
+    //TODO: Figure out how to test this
+
+}
+
+TEST(AdsrTests, SadPathTests) {
+
+    // Test missing parameters
+
+    // Test invalid parameters
 
 }
