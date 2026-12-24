@@ -7,6 +7,7 @@
 
 #include "static/oscillator.hpp"
 #include "static/fixed_output.hpp"
+#include "static/vca.hpp"
 
 namespace graph_infrastructure {
 
@@ -26,6 +27,7 @@ std::unordered_map<module_basics::ModuleIdType, std::function<module_basics::Mod
 std::unordered_map<module_basics::ModuleIdType, std::function<module_basics::ModuleInterface*()>> ModuleLoader::sStaticModules = {
     { modules::stat::Oscillator::scId, modules::stat::Oscillator::factory },
     { modules::stat::FixedOutput::scId, modules::stat::FixedOutput::factory },
+    { modules::stat::VCA::scId, modules::stat::VCA::factory },
 };
 
 ///
