@@ -107,8 +107,8 @@ public:
         checkMinMax(mSustain, (float)0, (float)0xFFFF, true);
         checkMinMax(mRelease, (float)0, (float)0xFFFF, true);
 
-        mAttackSlope = (float)0xFFFF / module_basics::scSamplerate;
-        mDecaySlope = ((float)0xFFFF - mSustain) / module_basics::scSamplerate;
+        mAttackSlope = (float)0xFFFF / (module_basics::scSamplerate * mAttack);
+        mDecaySlope = ((float)0xFFFF - mSustain) / (module_basics::scSamplerate * mDecay);
     }
 
 protected:

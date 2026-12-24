@@ -219,10 +219,10 @@ TEST(AdsrTests, HappyPathTests) {
 
     // Test basic ADSR envelope generation with gate trigger
     std::unordered_map<std::string, std::string> cfg = {
-        {"a", "1"},       // Attack time
-        {"d", "1"},       // Decay time  
+        {"a", ".001"},       // Attack time
+        {"d", ".001"},       // Decay time  
         {"s", "8000"},    // Sustain level (mid-scale)
-        {"r", "2"},       // Release time
+        {"r", ".002"},       // Release time
     };
     adsr.configure(cfg);
 
