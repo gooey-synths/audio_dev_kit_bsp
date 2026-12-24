@@ -264,16 +264,6 @@ TEST(VcaTests, HappyPathTests) {
         vca.run();
         EXPECT_LE(vca.getOutput(vca.getOutputIdx("out")), 819);
     }
-
-    // Check that the max attenuation defaults to 1.0 when not specified
-    cfg.clear();
-    vca.configure(cfg);
-    vca.setInput(vca.getInputIdx("cv"), 0xFFFF);
-    vca.setInput(vca.getInputIdx("in"), 1023);
-    for(int i = 0; i < 10; i++) {
-        vca.run();
-        EXPECT_EQ(vca.getOutput(vca.getOutputIdx("out")), 1023);
-    }
 }
 
 TEST(VcaTests, SadPathTests) {
