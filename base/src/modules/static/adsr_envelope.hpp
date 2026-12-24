@@ -196,12 +196,12 @@ protected:
         mOutputFloat = 0;
     }
 
-    float mAttack;        ///< Attack setting.
-    float mAttackSlope;   ///< Attack slope in counts/tick.
-    float mDecay;         ///< Decay setting.
+    float mAttack;        ///< Attack setting. How long it takes a sound to climb from silence to its peak after a note is triggered.
+    float mAttackSlope;   ///< Attack slope in counts/tick. 
+    float mDecay;         ///< Decay setting. How fast it drops from that peak down to the sustain level.
     float mDecaySlope;    ///< Decay slope in counts/tick.
-    float mSustain;       ///< Sustain setting.
-    float mRelease;       ///< Release setting.
+    float mSustain;       ///< Sustain setting. The volume level the sound holds while you keep the key pressed (a level, not a time).
+    float mRelease;       ///< Release setting.  How long it takes to fade back to silence after you let go.
     float mReleaseSlope;  ///< Release slope in counts/tick.
 
     float mOutputFloat;    ///< Float representation of output.

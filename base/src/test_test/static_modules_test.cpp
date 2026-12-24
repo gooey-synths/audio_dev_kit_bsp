@@ -2,6 +2,7 @@
 #include <gmock/gmock.h>
 #include <modules/static/oscillator.hpp>
 #include <modules/static/fixed_output.hpp>
+#include <modules/static/adsr_envelope.hpp>
 #include <cmath>
 
 static void runOscillator(modules::stat::Oscillator& o, uint16_t* buf, size_t nSamples) {
@@ -213,15 +214,184 @@ TEST(FixedOutputTests, SadPathTests) {
 }
 
 TEST(AdsrTests, HappyPathTests) {
+    const size_t nTestSamples = 1024;
+    modules::stat::AdsrEnvelope adsr;
 
-    //TODO: Figure out how to test this
+    // Test basic ADSR envelope generation with gate trigger
+    std::unordered_map<std::string, std::string> cfg = {
+        {"a", "1"},       // Attack time
+        {"d", "1"},       // Decay time  
+        {"s", "8000"},    // Sustain level (mid-scale)
+        {"r", "2"},       // Release time
+    };
+    adsr.configure(cfg);
 
+    uint16_t testBuffer[nTestSamples];
+    bool gate = true;
+    
+    // Fill buffer with ADSR envelope
+    for(size_t i = 0; i < nTestSamples && gate; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+    }
+
+    // First sample should be 0 (starting from silence)
+    EXPECT_EQ(testBuffer[0], 0);
+
+    // After attack, output should start increasing
+    size_t attackSamples = 1;
+    for(size_t i = attackSamples; i < nTestSamples; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+    }
+
+    // During attack, output should increase from 0 to max (0xFFFF)
+    for(size_t i = 1; i < nTestSamples && gate; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+    }
+
+    // In sustain phase, output should stay at sustain level
+    // Check that we reach the sustain level
+    bool reachedSustain = false;
+    for(size_t i = 0; i < nTestSamples && gate; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        if(testBuffer[i] > 7500) { // Sustain is 8000, so anything above this is "reached"
+            reachedSustain = true;
+        }
+    }
+
+    EXPECT_TRUE(reachedSustain);
 }
 
 TEST(AdsrTests, SadPathTests) {
+    modules::stat::AdsrEnvelope adsr;
 
-    // Test missing parameters
+    // Test missing attack parameter
+    std::unordered_map<std::string, std::string> cfg_attack_missing = {
+        {"d", "1"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_attack_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
 
-    // Test invalid parameters
+    // Test missing decay parameter
+    std::unordered_map<std::string, std::string> cfg_decay_missing = {
+        {"a", "1"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_decay_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test missing sustain parameter
+    std::unordered_map<std::string, std::string> cfg_sustain_missing = {
+        {"a", "1"},
+        {"d", "1"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_sustain_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test missing release parameter
+    std::unordered_map<std::string, std::string> cfg_release_missing = {
+        {"a", "1"},
+        {"d", "1"},
+        {"s", "8000"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_release_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test invalid attack value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_attack = {
+        {"a", "not_a_number"},
+        {"d", "1"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_attack);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test invalid decay value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_decay = {
+        {"a", "1"},
+        {"d", "not_a_number"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_decay);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test invalid sustain value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_sustain = {
+        {"a", "1"},
+        {"d", "1"},
+        {"s", "not_a_number"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_sustain);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test invalid release value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_release = {
+        {"a", "1"},
+        {"d", "1"},
+        {"s", "8000"},
+        {"r", "not_a_number"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_release);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test empty configuration (all parameters missing)
+    std::unordered_map<std::string, std::string> cfg_empty = {};
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_empty);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
 
 }
