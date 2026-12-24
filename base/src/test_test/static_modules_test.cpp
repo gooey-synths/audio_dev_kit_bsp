@@ -183,7 +183,6 @@ TEST(OscillatorTests, SadPathTests) {
             throw;
         }, const char*);
 }
-<<<<<<< HEAD
 
 TEST(FixedOutputTests, HappyPathTests) {
     // Test that the output is what we configure it to be
