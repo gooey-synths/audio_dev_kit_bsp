@@ -210,5 +210,20 @@ TEST(FixedOutputTests, SadPathTests) {
             EXPECT_EQ(c, "Key not found");
             throw;
         }, const char*);
+}
+
+TEST(VcaTests, HappyPathTests) {
+    // Check that we can modulate the input with cv
+
+    // Check that we can modulate the input with the max attenuation
+
+    // Check that the max attenuation defaults to 1
+
+}
+
+TEST(VcaTests, SadPathTests) {
+    // Check that the configuration throws for an attenuation > 1
+
+    // Check that the configuration throws for an attenuation < 0
 
 }
