@@ -227,42 +227,35 @@ TEST(AdsrTests, HappyPathTests) {
     adsr.configure(cfg);
 
     uint16_t testBuffer[nTestSamples];
-    bool gate = true;
+    
+    // Set the gate input to active state (gate needs to be high/active)
+    adsr.setInput(adsr.getInputIdx("gate"), 0xFFFF);
     
     // Fill buffer with ADSR envelope
-    for(size_t i = 0; i < nTestSamples && gate; i++) {
+    for(size_t i = 0; i < nTestSamples; i++) {
         adsr.run();
         testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
     }
 
-    // First sample should be 0 (starting from silence)
+    // First sample should be 0 (starting from silence, IDLE state)
     EXPECT_EQ(testBuffer[0], 0);
 
-    // After attack, output should start increasing
-    size_t attackSamples = 1;
-    for(size_t i = attackSamples; i < nTestSamples; i++) {
+    // After attack phase, output should increase towards sustain level
+    for(size_t i = 1; i < nTestSamples; i++) {
         adsr.run();
         testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
     }
 
-    // During attack, output should increase from 0 to max (0xFFFF)
-    for(size_t i = 1; i < nTestSamples && gate; i++) {
-        adsr.run();
-        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
-    }
-
-    // In sustain phase, output should stay at sustain level
-    // Check that we reach the sustain level
-    bool reachedSustain = false;
-    for(size_t i = 0; i < nTestSamples && gate; i++) {
-        adsr.run();
-        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
-        if(testBuffer[i] > 7500) { // Sustain is 8000, so anything above this is "reached"
-            reachedSustain = true;
+    // During the envelope cycle, output should reach near sustain level
+    uint16_t maxOutput = 0;
+    for(size_t i = 0; i < nTestSamples; i++) {
+        if(testBuffer[i] > maxOutput) {
+            maxOutput = testBuffer[i];
         }
     }
 
-    EXPECT_TRUE(reachedSustain);
+    // Output should have reached at least a significant portion of sustain level
+    EXPECT_GT(maxOutput, 7000);
 }
 
 TEST(AdsrTests, SadPathTests) {

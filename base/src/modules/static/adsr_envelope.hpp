@@ -138,7 +138,7 @@ protected:
         nextState(RELEASE);
     }
 
-    mOutputFloat += mOutputFloat;
+    mOutputFloat += mAttackSlope;
 
     if(mTimer >= mAttack) {
         nextState(DECAY);
