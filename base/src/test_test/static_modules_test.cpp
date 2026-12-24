@@ -2,6 +2,7 @@
 #include <gmock/gmock.h>
 #include <modules/static/oscillator.hpp>
 #include <modules/static/fixed_output.hpp>
+#include <modules/static/vca.hpp>
 #include <cmath>
 
 static void runOscillator(modules::stat::Oscillator& o, uint16_t* buf, size_t nSamples) {
@@ -213,17 +214,91 @@ TEST(FixedOutputTests, SadPathTests) {
 }
 
 TEST(VcaTests, HappyPathTests) {
-    // Check that we can modulate the input with cv
+    modules::stat::VCA vca;
 
-    // Check that we can modulate the input with the max attenuation
+    // Check that missing "at" parameter defaults to attenuation=1.0
+    std::unordered_map<std::string, std::string> cfg = {};
+    vca.configure(cfg);
+ 
+    vca.setInput(vca.getInputIdx("cv"), 0xFFFF);
+    vca.setInput(vca.getInputIdx("in"), 512);
+ 
+    for(int i = 0; i < 10; i++) {
+        vca.run();
+        EXPECT_EQ(vca.getOutput(vca.getOutputIdx("out")), 512);
+    }
 
-    // Check that the max attenuation defaults to 1
+    // Check that we can modulate the input with CV
+    cfg["at"] = "0.8";
+    vca.configure(cfg);
 
+    vca.setInput(vca.getInputIdx("cv"), 0xFFFF);
+    vca.setInput(vca.getInputIdx("in"), 1023);
+
+    for(int i = 0; i < 10; i++) {
+        vca.run();
+        EXPECT_LE(vca.getOutput(vca.getOutputIdx("out")), 819);
+    }
+
+    // Check that changing the CV value changes the output
+    cfg["at"] = "0.8";
+    vca.configure(cfg);
+
+    vca.setInput(vca.getInputIdx("cv"), 0xFFFF);
+    vca.setInput(vca.getInputIdx("in"), 1023);
+    for(int i = 0; i < 10; i++) {
+        vca.run();
+        EXPECT_LE(vca.getOutput(vca.getOutputIdx("out")), 819);
+    }
+
+    // Change CV value - should reduce output
+    vca.setInput(vca.getInputIdx("cv"), 0x8000); // ~half of max
+    for(int i = 0; i < 10; i++) {
+        vca.run();
+        EXPECT_LE(vca.getOutput(vca.getOutputIdx("out")), 409);
+    }
+
+    // Restore CV to max - output should increase again
+    vca.setInput(vca.getInputIdx("cv"), 0xFFFF);
+    for(int i = 0; i < 10; i++) {
+        vca.run();
+        EXPECT_LE(vca.getOutput(vca.getOutputIdx("out")), 819);
+    }
+
+    // Check that the max attenuation defaults to 1.0 when not specified
+    cfg.clear();
+    vca.configure(cfg);
+    vca.setInput(vca.getInputIdx("cv"), 0xFFFF);
+    vca.setInput(vca.getInputIdx("in"), 1023);
+    for(int i = 0; i < 10; i++) {
+        vca.run();
+        EXPECT_EQ(vca.getOutput(vca.getOutputIdx("out")), 1023);
+    }
 }
 
 TEST(VcaTests, SadPathTests) {
     // Check that the configuration throws for an attenuation > 1
+    modules::stat::VCA vca;
+    std::unordered_map<std::string, std::string> cfg_bad = {
+        {"at", "1.5"},
+    };
+    EXPECT_THROW(
+        try {
+            vca.configure(cfg_bad);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid attenuation");
+            throw;
+        }, const char*);
 
     // Check that the configuration throws for an attenuation < 0
-
+    cfg_bad = {
+        {"at", "-0.5"},
+    };
+    EXPECT_THROW(
+        try {
+            vca.configure(cfg_bad);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid attenuation");
+            throw;
+        }, const char*);
 }

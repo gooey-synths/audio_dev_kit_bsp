@@ -58,21 +58,24 @@ public:
 
     virtual void run() noexcept override {
         float attenuation = mMaxAttenuation * (float)mInputs[scCvIdx];
-        float attenuated = (float)mInputs[scInIdx] * attenuated / float(0xFFFF);
+        float attenuated = (float)mInputs[scInIdx] * attenuation / float(0xFFFF);
         mOutputs[scOutIdx]  = (uint16_t)attenuated;
     }
 
     virtual void configure(std::unordered_map<std::string, std::string>& params) override {
         float attenuation;
-        getKeyValue(params, "at", attenuation, false);
-        if(attenuation < 0.0 || attenuation > 1.0) {
-            throw "Invalid attenuation";
+        if(getKeyValue(params, "at", attenuation, false)) {
+            if(attenuation < 0.0 || attenuation > 1.0) {
+                throw "Invalid attenuation";
+            }
+            mMaxAttenuation = attenuation;
+        } else {
+            mMaxAttenuation = 1.0f;
         }
-        mMaxAttenuation = attenuation;
     }
 
 protected:
-    float mMaxAttenuation = 1.0;
+    float mMaxAttenuation = 1.0f;
 };
 
 
