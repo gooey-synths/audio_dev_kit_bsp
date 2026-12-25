@@ -2,6 +2,7 @@
 #include <gmock/gmock.h>
 #include <modules/static/oscillator.hpp>
 #include <modules/static/fixed_output.hpp>
+#include <modules/static/adsr_envelope.hpp>
 #include <cmath>
 
 static void runOscillator(modules::stat::Oscillator& o, uint16_t* buf, size_t nSamples) {
@@ -28,7 +29,7 @@ static size_t countPeriods(uint16_t* buf, size_t nSamples, uint16_t midPoint) {
     return nHalfPeriods/2;
 }
 
-static void countSlopes(uint16_t* buf, size_t nSamples, int& nPos, int& nNeg) {
+static void countSlopes(uint16_t* buf, const size_t nSamples, int& nPos, int& nNeg) {
     nPos = 0;
     nNeg = 0;
 
@@ -210,5 +211,237 @@ TEST(FixedOutputTests, SadPathTests) {
             EXPECT_EQ(c, "Key not found");
             throw;
         }, const char*);
+}
+
+class ObservableAdsrEnvelope : public modules::stat::AdsrEnvelope {
+public:
+    static ObservableAdsrEnvelope* factory() {
+        return new ObservableAdsrEnvelope();
+    }
+
+    ObservableAdsrEnvelope() : modules::stat::AdsrEnvelope() {}
+    virtual ~ObservableAdsrEnvelope() {}
+
+    inline eState getCurrentState() const {
+        return mState;
+    }
+};
+
+
+TEST(AdsrTests, HappyPathTests) {
+    const size_t nAttack = 100;
+    const size_t nDecay = 100;
+    const size_t nSustain = 100;
+    const float sustainLevel = 1000;
+    const size_t nRelease = 100;
+    const size_t nTestSamples = nAttack + nDecay + nSustain + nRelease;
+    ObservableAdsrEnvelope adsr;
+
+    // Test basic ADSR envelope generation with gate trigger
+    std::unordered_map<std::string, std::string> cfg = {
+        {"a", std::to_string((float)nAttack/module_basics::scSamplerate)},       // Attack time
+        {"d", std::to_string((float)nDecay/module_basics::scSamplerate)},        // Decay time
+        {"s", std::to_string((float)sustainLevel)},                              // Sustain level (mid-scale)
+        {"r", std::to_string((float)nRelease/module_basics::scSamplerate)},      // Release time
+    };
+    adsr.configure(cfg);
+
+    uint16_t testBuffer[nTestSamples];
+    int nPos, nNeg = 0; // Slope counters
+
+    // Set the gate input to active state (gate needs to be high/active)
+    adsr.setInput(adsr.getInputIdx("gate"), 0xFFFF);
+    adsr.run();
+    // First sample should be 0 (starting from silence, IDLE state)
+    EXPECT_EQ(adsr.getOutput(adsr.getOutputIdx("out")), 0);
+
+    // Fill Attack section
+    memset(testBuffer, 0, sizeof(testBuffer));
+    for(size_t i = 0; i <= nAttack; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::ATTACK);
+    }
+
+    // Should only see positive slopes.
+    countSlopes(testBuffer, nAttack, nPos, nNeg);
+    EXPECT_GT(nPos, 0);
+    EXPECT_EQ(nNeg, 0);
+
+    // After attack phase, we should enter decay phase
+    memset(testBuffer, 0, sizeof(testBuffer));
+    for(size_t i = 0; i <= nDecay; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::DECAY);
+    }
+    // Should only see negative slopes.
+    countSlopes(testBuffer, nAttack, nPos, nNeg);
+    EXPECT_EQ(nPos, 0);
+    EXPECT_GT(nNeg, 0);
+
+    // After decay phase, we should enter sustain phase
+    memset(testBuffer, 0, sizeof(testBuffer));
+    for(size_t i = 0; i <= nSustain; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::SUSTAIN);
+        EXPECT_EQ(testBuffer[i], sustainLevel);
+    }
+    // Should only see flat.
+    countSlopes(testBuffer, nSustain, nPos, nNeg);
+    EXPECT_EQ(nPos, 0);
+    EXPECT_EQ(nNeg, 0);
+
+    // Release the input and enter release phase
+    memset(testBuffer, 0, sizeof(testBuffer));
+    adsr.setInput(adsr.getInputIdx("gate"), 0);
+    adsr.run();
+    for(size_t i = 0; i <= nRelease; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::RELEASE);
+    }
+
+    // Should only see negative slopes.
+    countSlopes(testBuffer, nRelease, nPos, nNeg);
+    EXPECT_EQ(nPos, 0);
+    EXPECT_GT(nNeg, 0);
+
+    // At the end of the sustain we should be back in the idle state and 0
+    adsr.run();
+    EXPECT_EQ(adsr.getOutput(adsr.getInputIdx("out")), 0);
+    EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::IDLE);
+}
+
+TEST(AdsrTests, SadPathTests) {
+    modules::stat::AdsrEnvelope adsr;
+
+    // Test missing attack parameter
+    std::unordered_map<std::string, std::string> cfg_attack_missing = {
+        {"d", "1"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_attack_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test missing decay parameter
+    std::unordered_map<std::string, std::string> cfg_decay_missing = {
+        {"a", "1"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_decay_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test missing sustain parameter
+    std::unordered_map<std::string, std::string> cfg_sustain_missing = {
+        {"a", "1"},
+        {"d", "1"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_sustain_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test missing release parameter
+    std::unordered_map<std::string, std::string> cfg_release_missing = {
+        {"a", "1"},
+        {"d", "1"},
+        {"s", "8000"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_release_missing);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
+
+    // Test invalid attack value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_attack = {
+        {"a", "not_a_number"},
+        {"d", "1"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_attack);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test invalid decay value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_decay = {
+        {"a", "1"},
+        {"d", "not_a_number"},
+        {"s", "8000"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_decay);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test invalid sustain value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_sustain = {
+        {"a", "1"},
+        {"d", "1"},
+        {"s", "not_a_number"},
+        {"r", "2"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_sustain);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test invalid release value (non-numeric)
+    std::unordered_map<std::string, std::string> cfg_invalid_release = {
+        {"a", "1"},
+        {"d", "1"},
+        {"s", "8000"},
+        {"r", "not_a_number"}
+    };
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_invalid_release);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Invalid value");
+            throw;
+        }, const char*);
+
+    // Test empty configuration (all parameters missing)
+    std::unordered_map<std::string, std::string> cfg_empty = {};
+    EXPECT_THROW(
+        try {
+            adsr.configure(cfg_empty);
+        } catch(const char* c) {
+            EXPECT_EQ(c, "Key not found");
+            throw;
+        }, const char*);
 
 }
+
