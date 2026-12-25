@@ -135,15 +135,15 @@ protected:
     /// Handle the attack state.
     ///
     inline void handleAttack() {
-     if(!gate()) {
-        nextState(RELEASE);
-    }
+        if(!gate()) {
+            nextState(RELEASE);
+        }
 
-    mOutputFloat += mAttackSlope;
+        mOutputFloat += mAttackSlope;
 
-    if(mTimer >= mAttack) {
-        nextState(DECAY);
-    }
+        if(mTimer >= mAttack) {
+            nextState(DECAY);
+        }
     }
 
     ///
