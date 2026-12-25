@@ -29,7 +29,7 @@ static size_t countPeriods(uint16_t* buf, size_t nSamples, uint16_t midPoint) {
     return nHalfPeriods/2;
 }
 
-static void countSlopes(uint16_t* buf, size_t nSamples, int& nPos, int& nNeg) {
+static void countSlopes(uint16_t* buf, const size_t nSamples, int& nPos, int& nNeg) {
     nPos = 0;
     nNeg = 0;
 
@@ -213,49 +213,105 @@ TEST(FixedOutputTests, SadPathTests) {
         }, const char*);
 }
 
+class ObservableAdsrEnvelope : public modules::stat::AdsrEnvelope {
+public:
+    static ObservableAdsrEnvelope* factory() {
+        return new ObservableAdsrEnvelope();
+    }
+
+    ObservableAdsrEnvelope() : modules::stat::AdsrEnvelope() {}
+    virtual ~ObservableAdsrEnvelope() {}
+
+    inline eState getCurrentState() const {
+        return mState;
+    }
+};
+
+
 TEST(AdsrTests, HappyPathTests) {
-    const size_t nTestSamples = 1024;
-    modules::stat::AdsrEnvelope adsr;
+    const size_t nAttack = 100;
+    const size_t nDecay = 100;
+    const size_t nSustain = 100;
+    const float sustainLevel = 1000;
+    const size_t nRelease = 100;
+    const size_t nTestSamples = nAttack + nDecay + nSustain + nRelease;
+    ObservableAdsrEnvelope adsr;
 
     // Test basic ADSR envelope generation with gate trigger
     std::unordered_map<std::string, std::string> cfg = {
-        {"a", ".001"},       // Attack time
-        {"d", ".001"},       // Decay time  
-        {"s", "8000"},    // Sustain level (mid-scale)
-        {"r", ".002"},       // Release time
+        {"a", std::to_string((float)nAttack/module_basics::scSamplerate)},       // Attack time
+        {"d", std::to_string((float)nDecay/module_basics::scSamplerate)},        // Decay time
+        {"s", std::to_string((float)sustainLevel)},                              // Sustain level (mid-scale)
+        {"r", std::to_string((float)nRelease/module_basics::scSamplerate)},      // Release time
     };
     adsr.configure(cfg);
 
     uint16_t testBuffer[nTestSamples];
-    
+    int nPos, nNeg = 0; // Slope counters
+
     // Set the gate input to active state (gate needs to be high/active)
     adsr.setInput(adsr.getInputIdx("gate"), 0xFFFF);
-    
-    // Fill buffer with ADSR envelope
-    for(size_t i = 0; i < nTestSamples; i++) {
-        adsr.run();
-        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
-    }
-
+    adsr.run();
     // First sample should be 0 (starting from silence, IDLE state)
-    EXPECT_EQ(testBuffer[0], 0);
+    EXPECT_EQ(adsr.getOutput(adsr.getOutputIdx("out")), 0);
 
-    // After attack phase, output should increase towards sustain level
-    for(size_t i = 1; i < nTestSamples; i++) {
+    // Fill Attack section
+    memset(testBuffer, 0, sizeof(testBuffer));
+    for(size_t i = 0; i <= nAttack; i++) {
         adsr.run();
         testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::ATTACK);
     }
 
-    // During the envelope cycle, output should reach near sustain level
-    uint16_t maxOutput = 0;
-    for(size_t i = 0; i < nTestSamples; i++) {
-        if(testBuffer[i] > maxOutput) {
-            maxOutput = testBuffer[i];
-        }
+    // Should only see positive slopes.
+    countSlopes(testBuffer, nAttack, nPos, nNeg);
+    EXPECT_GT(nPos, 0);
+    EXPECT_EQ(nNeg, 0);
+
+    // After attack phase, we should enter decay phase
+    memset(testBuffer, 0, sizeof(testBuffer));
+    for(size_t i = 0; i <= nDecay; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::DECAY);
+    }
+    // Should only see negative slopes.
+    countSlopes(testBuffer, nAttack, nPos, nNeg);
+    EXPECT_EQ(nPos, 0);
+    EXPECT_GT(nNeg, 0);
+
+    // After decay phase, we should enter sustain phase
+    memset(testBuffer, 0, sizeof(testBuffer));
+    for(size_t i = 0; i <= nSustain; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::SUSTAIN);
+        EXPECT_EQ(testBuffer[i], sustainLevel);
+    }
+    // Should only see flat.
+    countSlopes(testBuffer, nSustain, nPos, nNeg);
+    EXPECT_EQ(nPos, 0);
+    EXPECT_EQ(nNeg, 0);
+
+    // Release the input and enter release phase
+    memset(testBuffer, 0, sizeof(testBuffer));
+    adsr.setInput(adsr.getInputIdx("gate"), 0);
+    adsr.run();
+    for(size_t i = 0; i <= nRelease; i++) {
+        adsr.run();
+        testBuffer[i] = adsr.getOutput(adsr.getOutputIdx("out"));
+        EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::RELEASE);
     }
 
-    // Output should have reached at least a significant portion of sustain level
-    EXPECT_GT(maxOutput, 7000);
+    // Should only see negative slopes.
+    countSlopes(testBuffer, nRelease, nPos, nNeg);
+    EXPECT_EQ(nPos, 0);
+    EXPECT_GT(nNeg, 0);
+
+    // At the end of the sustain we should be back in the idle state and 0
+    adsr.run();
+    EXPECT_EQ(adsr.getOutput(adsr.getInputIdx("out")), 0);
+    EXPECT_EQ(adsr.getCurrentState(), ObservableAdsrEnvelope::eState::IDLE);
 }
 
 TEST(AdsrTests, SadPathTests) {
@@ -388,3 +444,4 @@ TEST(AdsrTests, SadPathTests) {
         }, const char*);
 
 }
+

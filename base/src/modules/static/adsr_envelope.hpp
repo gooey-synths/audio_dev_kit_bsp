@@ -63,6 +63,7 @@ public:
     }
 
     virtual void run() noexcept override {
+        mState = mNextState;
         // State processing
         switch(mState) {
             case ATTACK:
@@ -89,7 +90,7 @@ public:
         // Always have the release slope calculated.
         // Although less efficient it keeps the timing consistent.
         if(mState != RELEASE) {
-            mReleaseSlope = mOutputFloat / module_basics::scSamplerate;
+            mReleaseSlope = mOutputFloat / (module_basics::scSamplerate * mRelease);
         }
         // Update output and timer.
         mOutputs[scOutIdx] = (uint16_t) mOutputFloat;
@@ -126,7 +127,7 @@ protected:
     /// @param state State for next tick.
     ///
     inline void nextState(eState state) {
-        mState = state;
+        mNextState = state;
         mTimer = 0;
     }
 
@@ -206,6 +207,7 @@ protected:
 
     float mOutputFloat;    ///< Float representation of output.
     eState mState = IDLE;  ///< ADSR state.
+    eState mNextState = IDLE;  ///< Next ADSR state.
     float mTimer = 0;      ///< Time keeping.
 };
 
